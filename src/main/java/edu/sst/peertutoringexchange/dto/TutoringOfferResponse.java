@@ -1,0 +1,26 @@
+
+package edu.sst.peertutoringexchange.dto;
+
+import java.util.Set;
+
+public class TutoringOfferResponse {
+    private Long id;
+    private String title;
+    private String description;
+    private Set<String> tags;
+    private Long ownerId;
+
+    public TutoringOfferResponse(Long id, String title, String description, Set<String> tags, Long ownerId) {
+        this.id = id;
+        this.title = title;
+        this.description = description;
+        this.tags = tags;
+        this.ownerId = ownerId;
+    }
+
+    public Long getId() { return id; }
+    public String getTitle() { return title; }
+    public String getDescription() { return description; }
+    public Set<String> getTags() { return tags; }
+    public Long getOwnerId() { return ownerId; }
+}
