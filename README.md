@@ -4,7 +4,7 @@
 
 Peer Tutoring Exchange is a REST API built using Spring Boot that allows students to create tutor profiles and publish tutoring offers.
 
-The application provides CRUD operations, tag-based searching and owner-based listing retrieval. It uses PostgreSQL for persistent data storage.
+The application provides CRUD operations, partial updates, tag-based searching, owner-based listing retrieval, pagination, request validation and structured error handling. PostgreSQL is used for persistent data storage.
 
 ## Technologies Used
 
@@ -16,40 +16,50 @@ The application provides CRUD operations, tag-based searching and owner-based li
 - PostgreSQL
 - Maven
 - Jakarta Bean Validation
-- Postman (API testing)
+- Postman / Thunder Client for API testing
 
 ## Project Structure
 
 ```text
 src/main/java/edu/sst/peertutoringexchange/
-│
-├── PeerTutoringExchangeApplication.java
-│
-├── controller/
-│   ├── TutorProfileController.java
-│   └── TutoringOfferController.java
-│
-├── service/
-│   ├── TutorProfileService.java
-│   └── TutoringOfferService.java
-│
-├── repository/
-│   ├── TutorProfileRepository.java
-│   └── TutoringOfferRepository.java
-│
-├── entity/
-│   ├── TutorProfile.java
-│   └── TutoringOffer.java
-│
-└── dto/
-    ├── TutorProfileCreateRequest.java
-    ├── TutorProfileReplaceRequest.java
-    ├── TutorProfilePatchRequest.java
-    ├── TutorProfileResponse.java
-    ├── TutoringOfferCreateRequest.java
-    ├── TutoringOfferReplaceRequest.java
-    ├── TutoringOfferPatchRequest.java
-    └── TutoringOfferResponse.java
+|
+|-- PeerTutoringExchangeApplication.java
+|
+|-- controller/
+|   |-- TutorProfileController.java
+|   |-- TutoringOfferController.java
+|
+|-- service/
+|   |-- TutorProfileService.java
+|   |-- TutoringOfferService.java
+|
+|-- repository/
+|   |-- TutorProfileRepository.java
+|   |-- TutoringOfferRepository.java
+|
+|-- entity/
+|   |-- TutorProfile.java
+|   |-- TutoringOffer.java
+|
+|-- dto/
+|   |-- TutorProfileCreateRequest.java
+|   |-- TutorProfileReplaceRequest.java
+|   |-- TutorProfilePatchRequest.java
+|   |-- TutorProfileResponse.java
+|   |-- TutorProfilePageResponse.java
+|   |-- TutoringOfferCreateRequest.java
+|   |-- TutoringOfferReplaceRequest.java
+|   |-- TutoringOfferPatchRequest.java
+|   |-- TutoringOfferResponse.java
+|   |-- TutoringOfferPageResponse.java
+|   |-- ErrorResponse.java
+|
+|-- exception/
+    |-- TutorProfileNotFoundException.java
+    |-- TutoringOfferNotFoundException.java
+    |-- DuplicateTutorProfileEmailException.java
+    |-- InvalidRequestException.java
+    |-- GlobalExceptionHandler.java
 ```
 
 ## Database Configuration
@@ -92,7 +102,7 @@ $env:DB_PASSWORD = 'your_postgresql_password'
 3. Make sure Java 25 and PostgreSQL are installed.
 4. Create the PostgreSQL database.
 5. Configure the database password environment variable.
-6. Run the application using:
+6. Run the application:
 
 ```powershell
 .\mvnw.cmd spring-boot:run
@@ -113,11 +123,11 @@ Base URL: `/api/profiles`
 | Method | Endpoint | Description |
 |---|---|---|
 | POST | `/api/profiles` | Create a tutor profile |
-| GET | `/api/profiles` | Get all tutor profiles |
+| GET | `/api/profiles` | Get paginated tutor profiles |
 | GET | `/api/profiles/{id}` | Get profile by ID |
 | PUT | `/api/profiles/{id}` | Replace a tutor profile |
 | PATCH | `/api/profiles/{id}` | Partially update a profile |
-| GET | `/api/profiles/search?tag=Java` | Search profiles by tag |
+| GET | `/api/profiles/search?tag=Java` | Search profiles by tag with pagination |
 
 ### 2. Tutoring Offers
 
@@ -126,30 +136,63 @@ Base URL: `/api/listings`
 | Method | Endpoint | Description |
 |---|---|---|
 | POST | `/api/listings` | Create a tutoring offer |
-| GET | `/api/listings` | Get all tutoring offers |
+| GET | `/api/listings` | Get paginated tutoring offers |
 | GET | `/api/listings/{id}` | Get offer by ID |
 | PUT | `/api/listings/{id}` | Replace a tutoring offer |
 | PATCH | `/api/listings/{id}` | Partially update an offer |
-| GET | `/api/listings/search?tag=Python` | Search offers by tag |
-| GET | `/api/listings/by-owner/{ownerId}` | Get offers by tutor ID |
+| GET | `/api/listings/search?tag=Python` | Search offers by tag with pagination |
+| GET | `/api/listings/by-owner/{ownerId}` | Get paginated offers by tutor ID |
+
+## Pagination
+
+GET collection, search and owner-based endpoints support pagination.
+
+| Parameter | Default | Validation |
+|---|---|---|
+| page | 0 | Must be 0 or greater |
+| size | 10 | Must be between 1 and 100 |
+
+Example requests:
+
+```text
+GET /api/profiles?page=0&size=10
+GET /api/profiles/search?tag=Java&page=0&size=5
+GET /api/listings?page=0&size=10
+GET /api/listings/search?tag=Python&page=0&size=5
+GET /api/listings/by-owner/1?page=0&size=10
+```
+
+Paginated responses contain:
+
+- content: List of resources on the current page.
+- page: Current page number.
+- size: Requested page size.
+- totalElements: Total matching records.
+- totalPages: Total number of pages.
+- first: Whether this is the first page.
+- last: Whether this is the last page.
+
+For empty results, totalPages is 0 and both first and last are true.
+
+Results are sorted by ID in ascending order.
 
 ## Data Models
 
 ### TutorProfile
 
-- id: Generated unique identifier
-- name: Tutor's name
-- email: Unique contact email
-- bio: Tutor's introduction
-- tags: Set of subject tags
+- id: Generated unique identifier.
+- name: Tutor's name.
+- email: Unique contact email.
+- bio: Tutor's introduction.
+- tags: Set of subject tags.
 
 ### TutoringOffer
 
-- id: Generated unique identifier
-- title: Title of the tutoring offer
-- description: Topic details and learner level
-- tags: Set of topic tags
-- owner: Reference to an existing TutorProfile
+- id: Generated unique identifier.
+- title: Title of the tutoring offer.
+- description: Topic details and learner level.
+- tags: Set of topic tags.
+- owner: Reference to an existing TutorProfile.
 
 ### Entity Relationship
 
@@ -161,61 +204,94 @@ The relationship is implemented using JPA `@ManyToOne`.
 
 Separate DTOs are used for each resource to keep API requests and responses independent of database entities.
 
-For both TutorProfile and TutoringOffer, the project includes:
+The project includes:
 
-- Create Request DTO
-- Replace Request DTO
-- Patch Request DTO
-- Response DTO
+- Create Request DTOs.
+- Replace Request DTOs.
+- Patch Request DTOs.
+- Response DTOs.
+- Pagination Response DTOs.
+- Error Response DTO.
 
 Controllers accept request DTOs and return response DTOs. Entities are handled by the service and repository layers.
 
-## Validation and Error Handling
+## Request Validation
 
-The API handles the following cases:
+Jakarta Bean Validation is used to validate incoming requests.
 
-| Scenario | HTTP Status |
+| Field | Validation |
 |---|---|
-| Resource created successfully | 201 Created |
-| Successful read or update | 200 OK |
-| Invalid input | 400 Bad Request |
-| Resource or owner not found | 404 Not Found |
-| Duplicate tutor email | 409 Conflict |
+| Profile name | Required, 2–100 characters |
+| Contact email | Required, valid email, maximum 254 characters |
+| Bio | Required, 5–1000 characters |
+| Listing title | Required, 2–100 characters |
+| Listing description | Required, 5–1000 characters |
+| Tags | Required for create/replace, maximum 10 tags |
+| Individual tag | Nonblank, 1–40 characters |
+| Owner ID | Required and positive |
 
-Empty search results return an empty JSON array.
+String values are trimmed before processing.
 
-Tag searching is case-insensitive and matches complete tags.
+Invalid request bodies, path variables and query parameters are rejected with appropriate HTTP 400 responses before data mutation.
 
 ## PATCH Behaviour
 
 PATCH updates only the fields provided in the request.
 
-Fields not provided remain unchanged. Explicit `null` values are also treated as unchanged by the current implementation.
+- Fields not provided remain unchanged.
+- Explicit null values for required fields are rejected.
+- An empty tags array clears the existing tags.
+- An empty JSON object is accepted as a no-op.
+- Invalid supplied values are rejected before updating the entity.
 
-An empty string for required fields such as name, email, title or description is rejected.
+## Error Handling
 
-An empty tags array can be used to clear the existing tags.
+Custom exceptions and a global exception handler provide consistent error responses.
+
+| Scenario | HTTP Status |
+|---|---|
+| Resource created successfully | 201 Created |
+| Successful read or update | 200 OK |
+| Invalid input or validation failure | 400 Bad Request |
+| Resource or owner not found | 404 Not Found |
+| Duplicate tutor email | 409 Conflict |
+| Unsupported HTTP method | 405 Method Not Allowed |
+| Unsupported media type | 415 Unsupported Media Type |
+| Unexpected server error | 500 Internal Server Error |
+
+Error responses contain:
+
+- status: HTTP status code.
+- message: Description of the error.
+- path: Request URI.
+- errors: Field-level validation details when applicable.
+
+## Database Pagination and Searching
+
+Spring Data JPA repositories are used for database-level pagination.
+
+Tag-based searches use distinct results and count queries to avoid duplicate records. Searching is case-insensitive and matches complete tags.
+
+Owner-based listing retrieval supports pagination and returns a 404 response if the specified owner does not exist.
 
 ## API Verification
 
-The APIs were tested using Postman.
+API verification should cover the following scenarios:
 
-The following scenarios were verified:
-
-- Creating tutor profiles and tutoring offers.
-- Retrieving all resources and individual resources.
-- Replacing resources using PUT.
-- Updating individual fields using PATCH.
-- Checking that unchanged fields are preserved.
-- Searching by tags using different letter cases.
-- Handling searches with no matching results.
-- Detecting duplicate email addresses.
-- Handling missing profiles and tutoring offers.
-- Rejecting invalid input.
-- Checking that tutoring offers cannot be created with a nonexistent owner.
-- Retrieving tutoring offers by owner ID.
-- Verifying database persistence after restarting the application.
+- Creating, retrieving and updating tutor profiles.
+- Creating, retrieving and updating tutoring offers.
+- Pagination with default and custom page and size values.
+- Tag-based searches and empty search results.
+- Owner-based tutoring offer retrieval.
+- Invalid request bodies and field validation.
+- Invalid path variables and query parameters.
+- PATCH requests with omitted fields, explicit nulls and empty tags.
+- Empty PATCH requests.
+- Duplicate tutor email handling.
+- Missing profiles, tutoring offers and owners.
+- Malformed JSON and incorrect parameter types.
+- Consistent error response structure.
 
 ## Conclusion
 
-The Peer Tutoring Exchange API demonstrates RESTful API development using Spring Boot, layered architecture, DTO-based request and response handling, JPA entity relationships, PostgreSQL persistence and API validation.
+The Peer Tutoring Exchange API demonstrates RESTful API development using Spring Boot, layered architecture, DTO-based request and response handling, JPA entity relationships, PostgreSQL persistence, request validation, database pagination and centralized exception handling.
